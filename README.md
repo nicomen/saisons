@@ -14,14 +14,16 @@ Supports [Claude Code](https://claude.ai/code), [Aider](https://aider.chat), [Op
 - Running session indicators (`●`)
 - Sort by any column (`s` ascending, `S` descending)
 - Flat or grouped-by-directory view
+- A Claude Code session that ran out of context is dimmed, with its continuation listed under it (`└`); opening it offers the continuation instead
 - Incremental metadata filter (`/`) and full-text search (`?`)
 - Multi-select and open multiple sessions as new tabs simultaneously
 - Peek at conversation history before opening (`v`)
 - Move sessions between directories (`m`)
+- Fork a session into the same or another folder, optionally a new git worktree (`f`)
 - Delete sessions (`d`)
 - Export sessions to a file and import them on another machine (`e`, `--export`, `--import`)
 - Remembers selection and view mode across restarts
-- Auto-detects tmux, screen, Tilix, Ptyxis, gnome-terminal, iTerm2, and Terminal.app
+- Auto-detects tmux, screen, Epiton, Tilix, Ptyxis, gnome-terminal, iTerm2, and Terminal.app
 
 ## Install
 
@@ -101,6 +103,7 @@ saisons
 | `Enter` | Open selected sessions (cursor session if none marked) |
 | `v` | View conversation history |
 | `m` | Move session(s) to a different directory |
+| `f` | Fork the session under the cursor and open the fork |
 | `d` | Delete selected sessions |
 | `e` | Export selected sessions (all shown if none marked) to a file |
 | `/` | Incremental filter (title, path, date) |
@@ -114,20 +117,21 @@ saisons
 decides *in which terminal* that command runs:
 
 - `tmux` / `screen` — one new multiplexer window per session
-- `tilix` / `ptyxis` — one new tab per session in the active window
+- `epiton` / `tilix` / `ptyxis` — one new tab per session in the active window
+- `epiton-tile` — one new tile per session, laid out as a grid
 - `gnome-terminal` — one new window with a tab per session
 - `iterm` / `terminal-app` — one new tab or window per session
 - `inline` — run in the current terminal, one session after the other
 
-saisons picks one automatically (in tmux → `tmux`, in Tilix or Ptyxis → `tilix` /
-`ptyxis`, GUI with gnome-terminal → `gnome-terminal`, macOS →
-`iterm`/`terminal-app`, otherwise `inline`).
+saisons picks one automatically (in tmux → `tmux`, in Epiton, Tilix or
+Ptyxis → `epiton` / `tilix` / `ptyxis`, GUI with gnome-terminal →
+`gnome-terminal`, macOS → `iterm`/`terminal-app`, otherwise `inline`).
 Override it when the guess isn't what you want — for example to take over
 the current pane even though you are inside tmux:
 
 ```sh
 SAISONS_LAUNCHER=inline saisons
-# tmux, screen, tilix, ptyxis, gnome-terminal, iterm, terminal-app, inline
+# tmux, screen, epiton, epiton-tile, tilix, ptyxis, gnome-terminal, iterm, terminal-app, inline
 # (the old name CLAUDE_SESSIONS_LAUNCHER still works)
 ```
 
@@ -149,6 +153,13 @@ already there are left alone, so running it twice is safe. If your home
 directory has a different path on the new machine, paths under it are
 changed to match, so resume still works.
 
+Other folders that moved get `--map FROM=TO`, once per folder; `~` in TO
+is your home folder on this machine:
+
+```sh
+saisons --import sessions.tar.gz --map '/projects=~/projects'
+```
+
 Sessions only resume inside their project folder, so import checks each
 one first. For every project it says whether the folder is there, and if
 not, how to get it:
@@ -167,6 +178,10 @@ Import asks whether to clone the missing repos. Use `--clone` or
 without importing anything. Aider keeps its history inside the project
 folder, so Aider sessions are skipped until the folder exists. Run the
 import again once it does.
+
+Sessions from opencode 1 can go into opencode 2. opencode converts them
+the next time it starts, so restart it after importing:
+`opencode service restart`.
 
 Logins and API keys are not exported.
 

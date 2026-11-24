@@ -21,8 +21,8 @@ use App::Saisons::Transfer ();
 use Getopt::Long ();
 
 my %opt;
-Getopt::Long::GetOptions(\%opt, 'version', 'export:s', 'import=s', 'clone!', 'dry-run')
-    or die "Usage: saisons [--export [FILE]] [--import FILE [--clone|--no-clone] [--dry-run]] [--version]\n";
+Getopt::Long::GetOptions(\%opt, 'version', 'export:s', 'import=s', 'map=s@', 'clone!', 'dry-run')
+    or die "Usage: saisons [--export [FILE]] [--import FILE [--map FROM=TO]... [--clone|--no-clone] [--dry-run]] [--version]\n";
 
 if ($opt{version}) {
     print 'saisons ' . App::Saisons::version_string() . "\n";
@@ -59,7 +59,8 @@ if (exists $opt{export}) {
 }
 if (defined $opt{import}) {
     my @results = App::Saisons::Transfer::import_bundle($opt{import}, \@adapters,
-        clone => $opt{clone}, dry_run => $opt{'dry-run'});
+        clone => $opt{clone}, dry_run => $opt{'dry-run'},
+        maps  => $opt{map} // []);
     exit((grep { $_->{status} eq 'error' } @results) ? 1 : 0);
 }
 
@@ -68,6 +69,8 @@ if (defined $opt{import}) {
 my $launcher = $ENV{SAISONS_LAUNCHER} // $ENV{CLAUDE_SESSIONS_LAUNCHER} // do {
     if    ($ENV{TMUX})                                          { 'tmux' }
     elsif ($ENV{STY})                                           { 'screen' }
+    elsif ($ENV{EPITON_PANE_ID}
+           && `which epiton 2>/dev/null` =~ /\S/)              { 'epiton' }
     elsif ($ENV{TILIX_ID}
            && `which tilix 2>/dev/null` =~ /\S/)               { 'tilix' }
     elsif ($ENV{PTYXIS_VERSION}
@@ -106,6 +109,8 @@ while (1) {
 
 __END__
 
+=encoding utf8
+
 =head1 NAME
 
 saisons - browse and resume AI coding agent sessions from one list
@@ -114,7 +119,7 @@ saisons - browse and resume AI coding agent sessions from one list
 
     saisons
     saisons --export [FILE]
-    saisons --import FILE [--clone | --no-clone] [--dry-run]
+    saisons --import FILE [--map FROM=TO]... [--clone | --no-clone] [--dry-run]
     saisons --version
 
 =head1 DESCRIPTION
@@ -143,6 +148,7 @@ environment.
     ENTER            open selected   t        cycle grouping
     v                view history    r        refresh running markers
     d                delete          m        move to other directory
+    f                fork and open the fork
     e                export to a file
     q / ESC          quit
 
@@ -160,6 +166,12 @@ Import adds the sessions next to the ones already there and skips any
 that are already there. Paths under the old home directory are changed to
 the new one.
 
+If other project folders live somewhere else on this machine, map them with
+C<--map FROM=TO>, once per folder. A leading C<~> in TO is your home folder
+here:
+
+    saisons --import sessions.tar.gz --map '/projects=~/projects'
+
 Before importing, it reports each project folder the sessions use: there,
 missing with the C<git clone> command to get it back, missing and not in
 git, or a repo that lacks the commit the source was on. It warns about
@@ -170,6 +182,33 @@ shows the report and imports nothing.
 Aider sessions live in the project folder and are skipped until it
 exists; import again once it does. Logins and API keys are not exported.
 
+Sessions from opencode 1 can go into opencode 2, which converts them the
+next time it starts; restart it after importing with
+C<opencode service restart>.
+
+=head1 FORKING
+
+f copies the session under the cursor into a new session and opens it. It
+asks for a folder, the session's own by default, and creates it when it is
+missing; in a git repo it offers to make it a git worktree on a new branch.
+If the folder already has sessions, their titles and checksums are shown
+and you choose whether to add the fork anyway. The fork is listed under
+the session it came from.
+
+Claude Code, opencode 2 and Aider sessions can be forked. Aider keeps one
+chat history per folder, so its fork needs a folder without one. An
+opencode fork moves to its folder when it is opened.
+
+=head1 SESSIONS THAT RAN OUT OF CONTEXT
+
+When a Claude Code session runs out of context, it continues in a new
+session. The list keeps them together: the old session on top, dimmed and
+marked "ran out of context", and the one that took over under it (C<└>).
+The cursor bar is a faded blue on the old session.
+A session continued more than once shows each branch, the newest last.
+Pressing ENTER on the old session offers to open the newest continuation
+instead; n opens the old one anyway, ESC cancels.
+
 =head1 ENVIRONMENT
 
 =over 4
@@ -177,8 +216,10 @@ exists; import again once it does. Logins and API keys are not exported.
 =item SAISONS_LAUNCHER
 
 Where selected sessions open: C<tmux>, C<screen>, C<ptyxis>,
-C<tilix>, C<gnome-terminal>, C<iterm>, C<terminal-app> or C<inline>. Without it,
-saisons picks one from the environment. The old name
+C<tilix>, C<epiton>, C<epiton-tile>, C<gnome-terminal>, C<iterm>,
+C<terminal-app> or C<inline>. Without it, saisons picks one from the
+environment; inside Epiton that is C<epiton>, which opens tabs, while
+C<epiton-tile> lays the sessions out as tiles. The old name
 C<CLAUDE_SESSIONS_LAUNCHER> still works.
 
 =item SAISONS_SEARCH_DIRS

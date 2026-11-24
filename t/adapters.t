@@ -14,7 +14,7 @@ my $fixtures = File::Spec->catdir('t', 'fixtures');
 
 sub adapter_ok {
     my ($adapter) = @_;
-    for my $method (qw(name tag tag_color find_sessions running launch delete_session load_messages)) {
+    for my $method (qw(name key tag tag_color find_sessions running launch delete_session load_messages)) {
         ok($adapter->can($method), ref($adapter) . "->can('$method')");
     }
     ok(length($adapter->name)      > 0, ref($adapter) . '->name is non-empty');
@@ -43,7 +43,7 @@ sub session_ok {
 
     local $ENV{HOME} = "$fixtures/claude";
     my @sessions = $adapter->find_sessions;
-    ok(@sessions == 2, 'Claude: found 2 sessions');
+    ok(@sessions == 3, 'Claude: found 3 sessions');
 
     my ($s) = grep { $_->{id} eq 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' } @sessions;
     session_ok($s, 'Claude session');
@@ -57,6 +57,42 @@ sub session_ok {
     is($msgs[0]{role}, 'user',       'Claude: first message is user');
     is($msgs[1]{role}, 'assistant',  'Claude: second message is assistant');
     like($msgs[0]{text}, qr/login/,  'Claude: user message text');
+    ok(!defined $s->{parent_id},     'Claude: original session has no parent');
+
+    my ($cont) = grep { $_->{id} eq 'cccccccc-dddd-eeee-ffff-000000000000' } @sessions;
+    session_ok($cont, 'Claude continuation');
+    is($cont->{parent_id}, $s->{id},             'Claude: continuation names the session it continues');
+    is($cont->{title}, "Login rework \x{e6}\x{f8}\x{e5}", 'Claude: latest /rename title beats aiTitle');
+
+    require App::Saisons::UI;
+    App::Saisons::UI::_mark_continued(\@sessions);
+    is_deeply($s->{_continued}, [$cont->{id}],   'Claude: original points at its continuation');
+    ok(!$cont->{_continued},                     'Claude: continuation is not marked continued');
+    my $fork = { %$cont, id => 'fork', epoch => $cont->{epoch} + 60 };
+    App::Saisons::UI::_mark_continued([@sessions, $fork]);
+    is_deeply($s->{_continued}, ['fork', $cont->{id}], 'Claude: a fork lists every continuation, newest first');
+
+    # newest first, as the list sorts by default: the chain still lists the
+    # original on top, with newer branches further down
+    my @all  = sort { $b->{epoch} <=> $a->{epoch} } @sessions, $fork;
+    my @rows = grep { $_->{type} eq 'session' } App::Saisons::UI::_entry_rows(@all);
+    my @tree = map { [ $_->{session}{id}, $_->{tree} ] }
+               grep { $_->{session}{id} =~ /^(aaaa|cccc|fork)/ } @rows;
+    is_deeply(\@tree, [[$s->{id}, ''], [$cont->{id}, "\x{251c} "], ['fork', "\x{2514} "]],
+        'Claude: chain lists the original first and its continuations under it, oldest first');
+
+    no warnings 'redefine';
+    my $answer;
+    local *App::Saisons::UI::_confirm = sub { $answer };
+    App::Saisons::UI::_mark_continued(\@sessions);
+    $answer = "\n";
+    is_deeply([map { $_->{id} } @{ App::Saisons::UI::_offer_continuations([$s], \@sessions) }],
+        [$cont->{id}], 'Claude: ENTER on an old session opens its continuation');
+    $answer = 'n';
+    is_deeply([map { $_->{id} } @{ App::Saisons::UI::_offer_continuations([$s], \@sessions) }],
+        [$s->{id}], 'Claude: n opens the old session anyway');
+    $answer = "\e";
+    is(App::Saisons::UI::_offer_continuations([$s], \@sessions), undef, 'Claude: ESC cancels');
 }
 
 # ── Claude: _derive_path ─────────────────────────────────────────────────────

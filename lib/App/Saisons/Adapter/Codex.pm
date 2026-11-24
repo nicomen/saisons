@@ -9,6 +9,7 @@ use App::Saisons::Launcher ();
 use App::Saisons::Transfer ();
 sub new { bless {}, shift }
 sub name      { 'Codex' }
+sub key       { 'codex' }
 sub tag       { "\x{2601} Cdx" }
 sub tag_color { 'bold cyan' }
 sub find_sessions {

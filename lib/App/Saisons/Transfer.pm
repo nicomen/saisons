@@ -25,11 +25,9 @@ sub _decode_path { Encode::decode('UTF-8', $_[0] // '', Encode::FB_DEFAULT) }
 
 sub home { _decode_path($ENV{HOME}) }
 
-sub agent_key {
-    my ($adapter) = @_;
-    (my $key = ref($adapter) || $adapter) =~ s/.*:://;
-    return lc $key;
-}
+# The adapter's own key, not its class name: packing shortens class names,
+# and the key names the agent's folder in export bundles
+sub agent_key { $_[0]->key }
 
 sub default_file {
     (my $host = Sys::Hostname::hostname()) =~ s/\..*//;
@@ -64,17 +62,40 @@ sub safe_rel {
     return $rel;
 }
 
+# The [from, to] pairs that change anything
+sub _real_maps { grep { length($_->[0] // '') && $_->[0] ne $_->[1] } @_ }
+
 # Returns a sub that maps a path from the source machine to this one by
-# swapping the leading $from (the source $HOME) for $to.
+# swapping the leading $from (the source $HOME) for $to. Each extra
+# [from, to] pair maps another folder; the longest matching one wins.
 sub path_mapper {
-    my ($from, $to) = @_;
+    my ($from, $to, @maps) = @_;
+    my @pairs = sort { length $b->[0] <=> length $a->[0] }
+                _real_maps(@maps, [$from, $to]);
     return sub {
         my ($p) = @_;
-        return $p if !defined $p || !length($from // '') || $from eq $to;
-        return $to if $p eq $from;
-        return $to . substr($p, length $from) if index($p, "$from/") == 0;
+        return $p unless defined $p;
+        for my $m (@pairs) {
+            my ($f, $t) = @$m;
+            return $t if $p eq $f;
+            return $t . substr($p, length $f) if index($p, "$f/") == 0;
+        }
         return $p;
     };
+}
+
+# Parses --map FROM=TO arguments into [from, to] pairs. A leading ~ in TO is
+# this machine's home folder, in FROM the source machine's ($src_home).
+sub parse_maps {
+    my ($src_home, @specs) = @_;
+    return map {
+        my ($f, $t) = /^([^=]+)=(.+)$/ or die "--map needs FROM=TO, got: $_\n";
+        $f =~ s{^~(?=/|$)}{$src_home // ''}e;
+        $t =~ s{^~(?=/|$)}{home()}e;
+        s{(?<=.)/+$}{} for $f, $t;
+        File::Spec->file_name_is_absolute($_) or die "--map paths must be absolute: $_\n" for $f, $t;
+        [$f, $t];
+    } @specs;
 }
 
 # Returns a line filter that maps every "field":"path" JSON value in it.
@@ -402,18 +423,20 @@ sub read_bundle {
     return ($root, $manifest);
 }
 
-# %opt: clone (1, 0 or undef to ask on a terminal), dry_run, out (filehandle)
+# %opt: clone (1, 0 or undef to ask on a terminal), dry_run, out (filehandle),
+# maps (FROM=TO strings for folders that live elsewhere on this machine)
 sub import_bundle {
     my ($file, $adapters, %opt) = @_;
     my $out = $opt{out} // \*STDOUT;
     my ($root, $manifest) = read_bundle($file);
-    my $map = path_mapper($manifest->{home}, home());
+    my @maps = parse_maps($manifest->{home}, @{ $opt{maps} // [] });
+    my $map = path_mapper($manifest->{home}, home(), @maps);
     my @sessions = @{ $manifest->{sessions} // [] };
 
     printf $out "%d session(s) from %s, exported %s\n", scalar @sessions,
         $manifest->{host} // 'unknown host', $manifest->{created} // '?';
-    printf $out "Paths under %s become %s\n", $manifest->{home}, home()
-        if ($manifest->{home} // '') ne home();
+    printf $out "Paths under %s become %s\n", @$_
+        for _real_maps(@maps, [$manifest->{home}, home()]);
 
     my @items = check_projects($manifest, $map);
     if (@items) {
@@ -459,9 +482,10 @@ sub import_summary {
         ($n{exists}  ? ", $n{exists} already here"  : ''),
         ($n{skipped} ? ", $n{skipped} skipped"       : ''),
         ($n{error}   ? ", $n{error} failed"          : '');
-    # one line per distinct problem, not one per session
+    # one line per distinct problem or note, not one per session
     my (%group, @order);
-    for my $r (grep { $_->{status} eq 'skipped' || $_->{status} eq 'error' } @results) {
+    for my $r (grep { $_->{status} eq 'skipped' || $_->{status} eq 'error'
+                     || ($_->{status} eq 'imported' && defined $_->{msg}) } @results) {
         my $key = join "\0", $r->{status}, $r->{agent}, $r->{msg} // '';
         push @order, $key unless $group{$key};
         push @{ $group{$key} }, $r;

@@ -10,6 +10,7 @@ use App::Saisons::Launcher ();
 
 sub new       { bless {}, shift }
 sub name      { 'Your Agent' }   # display name shown in UI
+sub key       { 'youragent' }    # stable lowercase id, used in export bundles
 sub tag       { 'YrA' }          # up to 5 chars shown in the Agt column
 sub tag_color { 'bold white' }   # any Term::ANSIColor color string
 

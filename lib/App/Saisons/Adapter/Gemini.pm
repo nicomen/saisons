@@ -11,6 +11,7 @@ use Encode ();
 use File::Basename ();
 sub new { bless {}, shift }
 sub name      { 'Gemini' }
+sub key       { 'gemini' }
 sub tag       { "\x{2726} Gem" }
 sub tag_color { 'bold blue' }
 sub find_sessions {

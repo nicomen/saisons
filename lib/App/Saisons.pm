@@ -17,6 +17,13 @@ sub version_string {
 # it holds anything outside ASCII.
 my $JSON_CHARS = JSON::PP->new;
 sub decode_json_line { return $JSON_CHARS->decode($_[0]) }
+# Whether two paths name the same folder, through symlinks and trailing slashes
+sub same_dir {
+    my ($a, $b) = @_;
+    require Cwd;
+    my ($x, $y) = map { my $p = Cwd::abs_path($_) // $_; $p =~ s{(?<=.)/+$}{}; $p } $a, $b;
+    return $x eq $y;
+}
 our $QUIET = 0;   # set while the UI is up: no progress lines over the list
 my %PARSE_CACHE;
 # Runs $parse only when $file (or one of @also, e.g. a SQLite -wal) changed

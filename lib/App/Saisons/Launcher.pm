@@ -23,7 +23,7 @@ sub batch {
     for my $i (0 .. $#queue) {
         my ($cmd, $cwd) = @{ $queue[$i] };
         push @args, '--tab' if $i;
-        push @args, "--working-directory=$cwd", '-e', "bash --login -c " . shell_quote($cmd);
+        push @args, "--working-directory=$cwd", '-e', "bash --login -c " . shell_quote(_wrap($cmd));
     }
     @queue = ();
     # -e is deprecated and gnome-terminal says so on stderr, over the list
@@ -39,9 +39,19 @@ sub shell_quote {
     return "'$s'";
 }
 
+# The new terminal runs a login shell, which skips ~/.bashrc, so agents put
+# on PATH there (opencode, for one) would not be found: it gets saisons' own
+# PATH. A failing command keeps its tab open, so its error can be read.
+sub _wrap {
+    my ($cmd) = @_;
+    return 'export PATH=' . shell_quote($ENV{PATH} // '') . "; $cmd"
+         . q{ || { s=$?; echo; read -rp "Exited with status $s. Press Enter to close. " _; }};
+}
+
 sub launch_cmd {
     my ($cmd, $cwd, $launcher, $title) = @_;
     return push @queue, [$cmd, $cwd, $title] if $batching;
+    $cmd = _wrap($cmd) unless $launcher eq 'inline';   # inline runs in this shell already
     $title //= 'saisons';
     if ($launcher eq 'tmux') {
         system('tmux', 'new-window', '-c', $cwd, $cmd);
@@ -52,6 +62,10 @@ sub launch_cmd {
     }
     elsif ($launcher eq 'ptyxis') {
         system('ptyxis', '--tab', '-d', $cwd, '-T', substr($title, 0, 40),
+               '--', 'bash', '--login', '-c', $cmd);
+    }
+    elsif ($launcher =~ /\Aepiton(?:-(tile))?\z/) {
+        system('epiton', '--' . ($1 // 'tab'), '-d', $cwd, '-t', substr($title, 0, 40),
                '--', 'bash', '--login', '-c', $cmd);
     }
     elsif ($launcher eq 'tilix') {

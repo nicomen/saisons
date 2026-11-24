@@ -10,6 +10,7 @@ use App::Saisons::Launcher ();
 use App::Saisons::Transfer ();
 sub new { bless {}, shift }
 sub name      { 'Claude Code' }
+sub key       { 'claude' }
 sub tag       { "\x{2736} Cld" }
 sub tag_color { 'bold red' }
 sub find_sessions {
@@ -39,7 +40,7 @@ sub find_sessions {
         for my $file (sort readdir $pdh) {
             next unless $file =~ /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/;
             my $id = $1;
-            my ($title, $date, $epoch, $cwd, $first_msg) =
+            my ($title, $date, $epoch, $cwd, $first_msg, $parent_id) =
                 App::Saisons::cached_parse("$dir/$file", sub { _extract_meta("$dir/$file") });
             $cwd //= _derive_path($project);
             $title //= $running_names{$id} // $first_msg // '(no title)';
@@ -50,6 +51,7 @@ sub find_sessions {
                 project  => $project,
                 cwd      => $cwd,
                 title    => $title,
+                parent_id => (defined $parent_id && $parent_id ne $id ? $parent_id : undef),
                 date     => $date,
                 epoch    => $epoch,
                 _file    => "$dir/$file",
@@ -100,27 +102,50 @@ sub delete_session {
     my ($self, $session) = @_;
     return unlink $session->{_file};
 }
-sub move_session {
-    my ($self, $session, $new_cwd) = @_;
-    my $projects_dir = _projects_dir();
-    my $old_cwd      = $session->{cwd};
-    my $old_file     = $session->{_file};
-    my $new_project = _project_dir_name($new_cwd);
-    my $new_dir  = "$projects_dir/$new_project";
-    my $new_file = "$new_dir/$session->{id}.jsonl";
+# Copies the session's transcript into the project folder for $new_cwd as
+# session $new_id, with its working directory and session id changed.
+# Returns (ok, error, new file).
+sub _copy_transcript {
+    my ($session, $new_cwd, $new_id) = @_;
+    my $new_dir  = _projects_dir() . '/' . _project_dir_name($new_cwd);
+    my $new_file = "$new_dir/$new_id.jsonl";
     unless (-d $new_dir) {
         mkdir $new_dir or return (0, "Cannot create $new_dir: $!");
     }
-    open my $in,  '<', $old_file or return (0, "Cannot read $old_file: $!");
-    open my $out, '>', $new_file or return (0, "Cannot write $new_file: $!");
-    my $old_quoted = quotemeta($old_cwd);
+    open my $in,  '<', $session->{_file} or return (0, "Cannot read $session->{_file}: $!");
+    open my $out, '>', $new_file         or return (0, "Cannot write $new_file: $!");
+    my $old_cwd = quotemeta $session->{cwd};
+    my $old_id  = quotemeta $session->{id};
     while (my $line = <$in>) {
-        $line =~ s/"cwd":"$old_quoted"/"cwd":"$new_cwd"/g;
+        $line =~ s/"cwd":"$old_cwd"/"cwd":"$new_cwd"/g;
+        $line =~ s/"sessionId":"$old_id"/"sessionId":"$new_id"/g if $new_id ne $session->{id};
         print $out $line;
     }
     close $in;
-    close $out;
-    unlink $old_file;
+    close $out or return (0, "Cannot write $new_file: $!");
+    return (1, '', $new_file);
+}
+# A random version 4 UUID, the form Claude Code gives its session ids
+sub _new_uuid {
+    return sprintf '%04x%04x-%04x-4%03x-%04x-%04x%04x%04x',
+        (map { int rand 0x10000 } 1 .. 3), int(rand 0x1000),
+        0x8000 | int(rand 0x4000), map { int rand 0x10000 } 1 .. 3;
+}
+sub fork_session {
+    my ($self, $session, $cwd) = @_;
+    my $id = _new_uuid();
+    my ($ok, $err, $file) = _copy_transcript($session, $cwd, $id);
+    die "$err\n" unless $ok;
+    return { %$session, id => $id, cwd => $cwd, project => _project_dir_name($cwd),
+             _file => $file, _dir => undef, fork_of => $session->{id} };
+}
+sub move_session {
+    my ($self, $session, $new_cwd) = @_;
+    my $projects_dir = _projects_dir();
+    my $new_project  = _project_dir_name($new_cwd);
+    my ($ok, $err, $new_file) = _copy_transcript($session, $new_cwd, $session->{id});
+    return (0, $err) unless $ok;
+    unlink $session->{_file};
     my $old_dir = "$projects_dir/$session->{project}";
     opendir my $dh, $old_dir or return (1, '');
     my @remaining = grep { !/^\./ } readdir $dh;
@@ -159,10 +184,19 @@ sub load_messages {
 sub _extract_meta {
     my ($file) = @_;
     my ($title, $date, $epoch, $cwd, $first_msg) = (undef, '0000-00-00', 0, undef, undef);
+    my ($custom, $parent_id);
     open my $fh, '<:utf8', $file or return ($title, $date, $epoch, $cwd);
     while (<$fh>) {
         $title = $1 if !defined $title && /"aiTitle":"([^"]+)"/;
+        # a /rename writes customTitle records; the latest one wins
+        if (/^\{"type":"custom-title"/) {
+            my $obj = eval { App::Saisons::decode_json_line($_) };
+            $custom = $obj->{customTitle} if $obj && length($obj->{customTitle} // q{});
+        }
         $cwd   = $1 if !$cwd && /"cwd":"([^"]+)"/;
+        # a context-limit handoff opens with a summary naming the transcript it continues
+        $parent_id = $1 if !defined $parent_id && /^\{[^\n]*?"type":"user"/
+            && /"(?:content|text)":"This session is being continued from a previous conversation[^\n]*?transcript at: \S*?([0-9a-f-]{36})\.jsonl/;
         if (!$first_msg && /"role":"user"/) {
             my $obj = eval { App::Saisons::decode_json_line($_) } or next;
             my $c   = $obj->{message}{content};
@@ -180,7 +214,7 @@ sub _extract_meta {
         }
     }
     close $fh;
-    return ($title, $date, $epoch, $cwd, $first_msg);
+    return ($custom // $title, $date, $epoch, $cwd, $first_msg, $parent_id);
 }
 sub _derive_path {
     my ($project) = @_;

@@ -10,6 +10,7 @@ use File::Basename ();
 use constant HISTORY => '.aider.chat.history.md';
 sub new { bless {}, shift }
 sub name      { 'Aider' }
+sub key       { 'aider' }
 sub tag       { "a Aid" }
 sub tag_color { 'bold green' }
 sub find_sessions {
@@ -183,6 +184,24 @@ sub _slurp {
     my $content = do { local $/; <$fh> };
     close $fh;
     return $content;
+}
+# Aider restores a folder's whole chat history, so a fork is that history up
+# to and including the session, in a folder that has none of its own.
+sub one_session_per_folder { 1 }
+sub fork_session {
+    my ($self, $session, $cwd) = @_;
+    die "Aider keeps one chat history per folder, so a fork needs a different folder.\n"
+        if App::Saisons::same_dir($cwd, $session->{cwd});
+    my $target = "$cwd/" . HISTORY;
+    die "$cwd already has an Aider chat history; pick another folder.\n" if -e $target;
+    my $content = _slurp($session->{_file}) // die "Cannot read $session->{_file}\n";
+    my $re = _segment_re($session->{_header});
+    $content =~ /$re/g or die "The session is no longer in $session->{_file}\n";
+    open my $out, '>:raw', $target or die "Cannot write $target: $!\n";
+    print $out substr($content, 0, pos $content);
+    close $out or die "Cannot write $target: $!\n";
+    my ($fork) = grep { $_->{_header} eq $session->{_header} } _parse_history_file($target, $cwd, $self);
+    return { %$fork, fork_of => $session->{id} };
 }
 sub export_sessions {
     my ($self, $sessions, $dir) = @_;
