@@ -227,7 +227,7 @@ sub import_sessions {
         return ('skipped', "project folder $cwd is missing") unless -d $cwd;
         my $target  = "$cwd/" . HISTORY;
         my $content = _slurp($target) // '';
-        return 'exists' if $content =~ /^\Q$e->{header}\E$/m;
+        return 'exists' if $content =~ /^\Q$e->{header}\E\r?$/m;
         my $segment = _slurp("$dir/" . App::Saisons::Transfer::safe_rel($e->{file}))
             // die "Missing $e->{file} in bundle\n";
         $segment .= "\n" unless $segment =~ /\n\z/;

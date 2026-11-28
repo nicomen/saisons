@@ -52,9 +52,9 @@ jobs:
           cd "$dir"
           ./saisons --version | grep -E '^saisons [0-9]'
           HOME="$dir/src" ./saisons --export x.tar.gz | tee export.log
-          grep -q 'Exported 4 session' export.log
+          grep -q 'Exported 5 session' export.log
           HOME="$dir/dst" ./saisons --import x.tar.gz --no-clone | tee import.log
-          grep -q 'Imported 4 session' import.log
+          grep -q 'Imported 5 session' import.log
 
       - name: Commit if changed
         id: commit
