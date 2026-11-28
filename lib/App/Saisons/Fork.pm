@@ -55,7 +55,7 @@ sub _run {
     # cannot start it; an undef error handle merges stderr into stdout
     my ($in, $out);
     my $pid = eval { IPC::Open3::open3($in, $out, undef, @cmd) };
-    return (0, "Cannot run $cmd[0]: " . ($@ =~ s/ at .*//sr)) unless $pid;
+    unless ($pid) { (my $err = $@) =~ s/ at .*//s; return (0, "Cannot run $cmd[0]: $err") }
     close $in;
     my $text = do { local $/; <$out> } // '';
     close $out;

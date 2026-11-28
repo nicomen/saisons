@@ -2,17 +2,12 @@ name: Fatpack
 
 # Rebuilds the self-contained `saisons` script from bin/ and lib/ and
 # commits it to main, so the curl installer always gets the current code.
+# test.yml runs it once the whole test matrix has passed on main, so an
+# untested build never reaches the installer.
 
 on:
-  push:
-    branches: [main]
-    paths: ['bin/**', 'lib/**', 'Makefile.PL', '.github/workflows/fatpack.yml']
+  workflow_call:
   workflow_dispatch:
-
-# only the newest push matters: its build includes everything before it
-concurrency:
-  group: fatpack
-  cancel-in-progress: true
 
 permissions:
   contents: write   # push the rebuilt script
@@ -21,10 +16,14 @@ permissions:
 jobs:
   fatpack:
     runs-on: ubuntu-latest
+    # only the newest push matters: its build includes everything before it
+    concurrency:
+      group: fatpack
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: main
+          ref: ${{ github.sha }}   # the commit the tests passed on
           fetch-depth: 0   # git describe stamps the build
 
       - name: Set up Perl
@@ -68,7 +67,13 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Rebuild fatpacked saisons'
-          git push origin HEAD:main
+          # if main moved on, the newer commit's own run rebuilds saisons
+          if ! git push origin HEAD:main; then
+            git fetch -q origin main
+            [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ] || exit 1
+            echo "main moved on; skipping"
+            exit 0
+          fi
           echo "pushed=1" >> "$GITHUB_OUTPUT"
 
       # pushes made with GITHUB_TOKEN start no workflows, so start the

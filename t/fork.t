@@ -64,8 +64,8 @@ subtest 'Aider' => sub {
     my $crlf = "$tmp/aider-crlf/myproject";
     dircopy($src, $crlf) or die "copy: $!";
     unlink "$crlf/.aider.chat.history.md";
-    { local @ARGV = ("$src/.aider.chat.history.md"); open my $o, '>:raw', "$crlf/.aider.chat.history.md" or die;
-      binmode ARGV; while (<>) { s/\r?\n/\r\n/; print $o $_ } close $o }
+    { open my $i, q{<:raw}, "$src/.aider.chat.history.md" or die; local $/; (my $c = <$i>) =~ s/\r?\n/\r\n/g;
+      open my $o, q{>:raw}, "$crlf/.aider.chat.history.md" or die; print $o $c; close $o }
     local $ENV{SAISONS_SEARCH_DIRS} = "$tmp/aider-crlf";
     my ($crlf_session) = App::Saisons::Adapter::Aider->new->find_sessions;
     make_path("$tmp/aider-crlf/copy");
@@ -101,7 +101,9 @@ subtest 'git' => sub {
     is(App::Saisons::Fork::git_root($tmp), undef, 'outside a repo');
 
     App::Saisons::Fork::add_worktree($repo, "$tmp/wt", 'forked');
-    is(App::Saisons::Fork::git_root("$tmp/wt"), "$tmp/wt", 'worktree created');
+    # git may spell the path differently, e.g. on Windows
+    my $root = App::Saisons::Fork::git_root("$tmp/wt");
+    ok($root && -e "$root/.git" && !-d "$root/.git", q{worktree created});
     chomp(my $branch = `git -C $tmp/wt branch --show-current`);
     is($branch, 'forked', 'on the new branch');
     ok(!eval { App::Saisons::Fork::add_worktree($repo, "$tmp/wt2", 'forked'); 1 }, 'existing branch name fails');

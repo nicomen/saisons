@@ -10,3 +10,12 @@ jobs:
   # CPAN-smoker-style matrix: Linux perl 5.10-5.44, FreeBSD, Cygwin, Solaris
   environments:
     uses: nicomen/perl-matrix/.github/workflows/perl-matrix.yml@main
+
+  # publish the fatpacked script only from a main that passed every job above
+  fatpack:
+    needs: environments
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      actions: write
+    uses: ./.github/workflows/fatpack.yml

@@ -75,8 +75,8 @@ make fatpack
 `make fatpack` runs `slimpack -o saisons bin/saisons` (the external
 App-SlimPacker bundler, which minifies; needs `slimpack` on `PATH` and
 `PPI`). `saisons` is generated output — edit `bin/saisons` and `lib/`, not
-`saisons`. You rarely need to run it yourself: on every push to `main`
-that touches `bin/` or `lib/`, GitHub Actions rebuilds `saisons`, checks
+`saisons`. You rarely need to run it yourself: after a push to `main`
+passes the whole test matrix, GitHub Actions rebuilds `saisons`, checks
 that it runs, and commits it.
 
 ## Usage
