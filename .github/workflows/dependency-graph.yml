@@ -1,0 +1,12 @@
+name: Dependency graph
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  cpan:
+    uses: nicomen/perl-matrix/.github/workflows/cpan-dependency-submission.yml@main
