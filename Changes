@@ -18,6 +18,7 @@ Unreleased
     - Fix: agents put on PATH in ~/.bashrc, such as opencode, now start
       in new tabs; a session that fails to start keeps its tab open with
       the error.
+    - Fix: Aider chat histories with Windows line endings show up.
     - Fix: export and import work in the downloadable saisons script.
     - Fix: grouping by agent shows the agent names in the downloadable
       script.

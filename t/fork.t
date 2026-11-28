@@ -59,6 +59,17 @@ subtest 'Aider' => sub {
     isnt($fork->{id},    $older->{id},             'new id from the new folder');
     my @in_copy = grep { $_->{cwd} eq "$tmp/aider/copy" } $adapter->find_sessions;
     is(scalar @in_copy, 2, 'history up to and including the session is copied');
+
+    # Windows checkouts can have CRLF line endings
+    my $crlf = "$tmp/aider-crlf/myproject";
+    dircopy($src, $crlf) or die "copy: $!";
+    unlink "$crlf/.aider.chat.history.md";
+    { local @ARGV = ("$src/.aider.chat.history.md"); open my $o, '>:raw', "$crlf/.aider.chat.history.md" or die;
+      binmode ARGV; while (<>) { s/\r?\n/\r\n/; print $o $_ } close $o }
+    local $ENV{SAISONS_SEARCH_DIRS} = "$tmp/aider-crlf";
+    my ($crlf_session) = App::Saisons::Adapter::Aider->new->find_sessions;
+    make_path("$tmp/aider-crlf/copy");
+    ok(eval { $adapter->fork_session($crlf_session, "$tmp/aider-crlf/copy") }, 'CRLF history forks') or diag $@;
 };
 
 subtest 'fork record and tree' => sub {
@@ -79,14 +90,16 @@ subtest 'fork record and tree' => sub {
 };
 
 subtest 'git' => sub {
-    ok(App::Saisons::Fork::git_root('lib'), 'inside a repo');
-    is(App::Saisons::Fork::git_root($tmp), undef, 'outside a repo');
-
     my $repo = "$tmp/repo";
     make_path($repo);
-    my $git = sub { system('git', '-C', $repo, '-c', 'user.name=t', '-c', 'user.email=t@t', @_) == 0 or die "git @_" };
-    $git->('init', '-q');
-    $git->('commit', '-q', '--allow-empty', '-m', 'first');
+    my $git = sub { (App::Saisons::Fork::_run('git', '-C', $repo, '-c', 'user.name=t', '-c', 'user.email=t@t', @_))[0] };
+    # git may be missing, or unable to use this perl's paths (Windows git under Cygwin)
+    plan skip_all => 'git cannot use the temp folder'
+        unless $git->('init', '-q') && -d "$repo/.git";
+    $git->('commit', '-q', '--allow-empty', '-m', 'first') or die 'git commit failed';
+    ok(App::Saisons::Fork::git_root($repo), 'inside a repo');
+    is(App::Saisons::Fork::git_root($tmp), undef, 'outside a repo');
+
     App::Saisons::Fork::add_worktree($repo, "$tmp/wt", 'forked');
     is(App::Saisons::Fork::git_root("$tmp/wt"), "$tmp/wt", 'worktree created');
     chomp(my $branch = `git -C $tmp/wt branch --show-current`);

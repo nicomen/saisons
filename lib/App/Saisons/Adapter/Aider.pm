@@ -89,7 +89,7 @@ sub load_messages {
     my $in_session = 0;
     open my $fh, '<:utf8', $session->{_file} or return @messages;
     while (my $line = <$fh>) {
-        chomp $line;
+        $line =~ s/\r?\n\z//;   # CRLF too, e.g. a history written on Windows
         if ($line eq $session->{_header}) {
             $in_session = 1;
             next;
@@ -118,7 +118,7 @@ sub _parse_history_file {
     open my $fh, '<:utf8', $file or return @sessions;
     my ($header, $date, $epoch, $title, @lines);
     while (my $line = <$fh>) {
-        chomp $line;
+        $line =~ s/\r?\n\z//;   # CRLF too, e.g. a history written on Windows
         if ($line =~ /^# aider chat started at (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})$/) {
             if ($header) {
                 push @sessions, _make_session($header, $date, $epoch, $cwd, $file, \@lines, $adapter);
@@ -176,7 +176,7 @@ sub _parse_epoch {
 # One session's part of a history file: its header up to the next header.
 sub _segment_re {
     my ($header) = @_;
-    return qr/^\Q$header\E\n.*?(?=^# aider chat started at |\z)/ms;
+    return qr/^\Q$header\E\r?\n.*?(?=^# aider chat started at |\z)/ms;
 }
 sub _slurp {
     my ($file) = @_;

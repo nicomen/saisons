@@ -5,6 +5,7 @@ use App::Saisons ();
 use App::Saisons::Transfer ();
 use Digest::SHA ();
 use Encode ();
+use IPC::Open3 ();
 
 # Where saisons remembers which session a fork came from, for agents that
 # keep no such link themselves: { fork id => original id }
@@ -50,14 +51,15 @@ sub add_worktree {
 # Runs a command; returns (ok, its output with stderr)
 sub _run {
     my (@cmd) = @_;
-    my $pid = open my $out, '-|';   # forks; the child runs @cmd without a shell
-    die "Cannot fork: $!\n" unless defined $pid;
-    if (!$pid) {
-        open STDERR, '>&', \*STDOUT;
-        exec { $cmd[0] } @cmd or exit 127;
-    }
+    # open3 runs @cmd without a shell, also on Windows, and dies when it
+    # cannot start it; an undef error handle merges stderr into stdout
+    my ($in, $out);
+    my $pid = eval { IPC::Open3::open3($in, $out, undef, @cmd) };
+    return (0, "Cannot run $cmd[0]: " . ($@ =~ s/ at .*//sr)) unless $pid;
+    close $in;
     my $text = do { local $/; <$out> } // '';
     close $out;
+    waitpid $pid, 0;
     chomp $text;
     return ($? == 0, $text);
 }
