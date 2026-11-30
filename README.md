@@ -1,4 +1,8 @@
-# saisons ![version](https://img.shields.io/badge/version-0.1.0-blue)
+# saisons
+
+[![CPAN](https://img.shields.io/cpan/v/App-Saisons)](https://metacpan.org/dist/App-Saisons)
+[![Kwalitee](https://cpants.cpanauthors.org/dist/App-Saisons.svg)](https://cpants.cpanauthors.org/dist/App-Saisons)
+[![CPAN Testers](https://img.shields.io/badge/CPAN%20Testers-matrix-blue)](https://matrix.cpantesters.org/?dist=App-Saisons)
 
 An interactive terminal UI for browsing, resuming, and managing AI coding agent sessions.
 
