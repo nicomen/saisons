@@ -1,6 +1,6 @@
 Revision history for App-Saisons
 
-Unreleased
+0.3.0  2026-12-01
     - New: saisons --export writes your sessions to one file and
       saisons --import adds them on another machine; e exports from the
       list.
