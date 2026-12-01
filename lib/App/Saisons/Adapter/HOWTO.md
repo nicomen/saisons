@@ -1,6 +1,6 @@
 # Adding a new agent adapter
 
-Create `lib/Saisons/Adapter/YourAgent.pm` implementing these six methods:
+Create `lib/App/Saisons/Adapter/YourAgent.pm` implementing these six methods:
 
 ```perl
 package App::Saisons::Adapter::YourAgent;

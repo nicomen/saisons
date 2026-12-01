@@ -30,7 +30,7 @@ if ($opt{version}) {
 }
 
 # ── load sessions from all adapters ──────────────────────────────────────────
-# To add a new agent: see lib/Saisons/Adapter/HOWTO.md
+# To add a new agent: see lib/App/Saisons/Adapter/HOWTO.md
 
 my @adapters = map { $_->new }
                grep { $_->can('find_sessions') }
