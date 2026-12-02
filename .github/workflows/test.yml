@@ -10,7 +10,7 @@ on:
 jobs:
   # CPAN-smoker-style matrix: Linux perl 5.10-5.44, FreeBSD, Cygwin, Solaris
   environments:
-    uses: nicomen/perl-matrix/.github/workflows/perl-matrix.yml@main
+    uses: nicomen/perl-matrix/.github/workflows/perl-matrix.yml@v1
 
   # publish the fatpacked script only from a main that passed every job above
   fatpack:
@@ -25,5 +25,7 @@ jobs:
   release:
     needs: environments
     if: startsWith(github.ref, 'refs/tags/v')
-    uses: nicomen/perl-matrix/.github/workflows/cpan-release.yml@main
+    uses: nicomen/perl-matrix/.github/workflows/cpan-release.yml@v1
+    with:
+      artifact: ${{ needs.environments.outputs.artifact }}
     secrets: inherit
